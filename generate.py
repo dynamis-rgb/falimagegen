@@ -2,6 +2,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
+from struct import unpack
 from urllib.request import urlopen
 from uuid import uuid4
 
@@ -10,16 +11,23 @@ import httpx
 from fal_client.client import FalClientError, FalClientHTTPError
 
 
-MODEL = "fal-ai/flux/schnell"
+DEFAULT_MODEL = "fal-ai/flux/schnell"
+SUPPORTED_MODELS = (DEFAULT_MODEL, "fal-ai/flux/dev")
+IMAGE_SIZE = 1024
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
-def generate_image(prompt: str) -> Path:
+def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
     try:
         result = fal_client.subscribe(
-            MODEL,
-            arguments={"prompt": prompt, "num_images": 1, "output_format": "png"},
+            model,
+            arguments={
+                "prompt": prompt,
+                "num_images": 1,
+                "output_format": "png",
+                "image_size": {"width": IMAGE_SIZE, "height": IMAGE_SIZE},
+            },
             client_timeout=120,
         )
     except FalClientHTTPError as error:
@@ -43,10 +51,16 @@ def generate_image(prompt: str) -> Path:
             raise ValueError("Expected an HTTPS image URL.")
         with urlopen(image_url, timeout=30) as response:
             image = response.read()
-        if not image.startswith(PNG_SIGNATURE):
-            raise ValueError("The server returned an invalid PNG.")
     except (OSError, ValueError) as error:
         raise RuntimeError(f"Image download failed ({type(error).__name__}).") from error
+
+    if len(image) < 33 or not image.startswith(PNG_SIGNATURE + b"\x00\x00\x00\x0dIHDR"):
+        raise RuntimeError("The server returned an invalid PNG header.")
+    width, height = unpack(">II", image[16:24])
+    if (width, height) != (IMAGE_SIZE, IMAGE_SIZE):
+        raise RuntimeError(
+            f"{model} returned {width}x{height}. Expected {IMAGE_SIZE}x{IMAGE_SIZE}."
+        )
 
     output_path = OUTPUT_DIR / f"{uuid4()}.png"
     temporary_path = output_path.with_suffix(".tmp")
@@ -61,9 +75,14 @@ def generate_image(prompt: str) -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate one PNG image using fal.ai.")
+    parser = argparse.ArgumentParser(description="Generate one 1024x1024 PNG using fal.ai.")
     parser.add_argument("prompt", help="Text describing the image to generate")
-    prompt = parser.parse_args().prompt.strip()
+    parser.add_argument(
+        "--model", choices=SUPPORTED_MODELS, default=DEFAULT_MODEL,
+        help=f"fal.ai model endpoint (default: {DEFAULT_MODEL})",
+    )
+    args = parser.parse_args()
+    prompt = args.prompt.strip()
     if not prompt:
         parser.error("provide a non-empty prompt")
     key = os.environ.get("FAL_KEY", "")
@@ -73,7 +92,7 @@ def main() -> int:
         parser.error("paste FAL_KEY again without surrounding whitespace or a trailing backslash")
 
     try:
-        output_path = generate_image(prompt)
+        output_path = generate_image(prompt, args.model)
     except RuntimeError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
