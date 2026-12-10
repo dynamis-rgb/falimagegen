@@ -12,8 +12,13 @@ from fal_client.client import FalClientError, FalClientHTTPError
 
 
 DEFAULT_MODEL = "fal-ai/flux/schnell"
-SUPPORTED_MODELS = (DEFAULT_MODEL, "fal-ai/flux/dev")
 IMAGE_SIZE = 1024
+FLUX_SIZE_ARGUMENTS = {"image_size": {"width": IMAGE_SIZE, "height": IMAGE_SIZE}}
+MODEL_SIZE_ARGUMENTS = {
+    DEFAULT_MODEL: FLUX_SIZE_ARGUMENTS,
+    "fal-ai/flux/dev": FLUX_SIZE_ARGUMENTS,
+    "google/nano-banana-3": {"aspect_ratio": "1:1", "resolution": "1K"},
+}
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -26,7 +31,7 @@ def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
                 "prompt": prompt,
                 "num_images": 1,
                 "output_format": "png",
-                "image_size": {"width": IMAGE_SIZE, "height": IMAGE_SIZE},
+                **MODEL_SIZE_ARGUMENTS[model],
             },
             client_timeout=120,
         )
@@ -76,13 +81,16 @@ def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate one 1024x1024 PNG using fal.ai.")
-    parser.add_argument("prompt", help="Text describing the image to generate")
+    parser.add_argument("prompt", nargs="?", help="Text describing the image to generate")
+    parser.add_argument("--prompt", dest="named_prompt", help="Text describing the image to generate")
     parser.add_argument(
-        "--model", choices=SUPPORTED_MODELS, default=DEFAULT_MODEL,
+        "--model", choices=MODEL_SIZE_ARGUMENTS, default=DEFAULT_MODEL,
         help=f"fal.ai model endpoint (default: {DEFAULT_MODEL})",
     )
     args = parser.parse_args()
-    prompt = args.prompt.strip()
+    if args.prompt is not None and args.named_prompt is not None:
+        parser.error("provide the prompt either positionally or with --prompt")
+    prompt = (args.named_prompt or args.prompt or "").strip()
     if not prompt:
         parser.error("provide a non-empty prompt")
     key = os.environ.get("FAL_KEY", "")
