@@ -1,0 +1,85 @@
+import argparse
+import os
+import sys
+from pathlib import Path
+from urllib.request import urlopen
+from uuid import uuid4
+
+import fal_client
+import httpx
+from fal_client.client import FalClientError, FalClientHTTPError
+
+
+MODEL = "fal-ai/flux/schnell"
+OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def generate_image(prompt: str) -> Path:
+    try:
+        result = fal_client.subscribe(
+            MODEL,
+            arguments={"prompt": prompt, "num_images": 1, "output_format": "png"},
+            client_timeout=120,
+        )
+    except FalClientHTTPError as error:
+        status = error.status_code
+        if status in (401, 403):
+            raise RuntimeError(
+                f"fal.ai denied the request (HTTP {status}). "
+                "Reload a valid FAL_KEY in this PowerShell session and check model access."
+            ) from error
+        raise RuntimeError(f"fal.ai generation failed (HTTP {status}).") from error
+    except (FalClientError, httpx.RequestError, TimeoutError) as error:
+        raise RuntimeError(f"fal.ai generation failed ({type(error).__name__}).") from error
+
+    try:
+        image_url = result["images"][0]["url"]
+    except (KeyError, IndexError, TypeError) as error:
+        raise RuntimeError("fal.ai returned no image URL.") from error
+
+    try:
+        if not isinstance(image_url, str) or not image_url.startswith("https://"):
+            raise ValueError("Expected an HTTPS image URL.")
+        with urlopen(image_url, timeout=30) as response:
+            image = response.read()
+        if not image.startswith(PNG_SIGNATURE):
+            raise ValueError("The server returned an invalid PNG.")
+    except (OSError, ValueError) as error:
+        raise RuntimeError(f"Image download failed ({type(error).__name__}).") from error
+
+    output_path = OUTPUT_DIR / f"{uuid4()}.png"
+    temporary_path = output_path.with_suffix(".tmp")
+    try:
+        OUTPUT_DIR.mkdir(exist_ok=True)
+        temporary_path.write_bytes(image)
+        temporary_path.replace(output_path)
+    except OSError as error:
+        temporary_path.unlink(missing_ok=True)
+        raise RuntimeError(f"Could not save the image to {OUTPUT_DIR}.") from error
+    return output_path
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Generate one PNG image using fal.ai.")
+    parser.add_argument("prompt", help="Text describing the image to generate")
+    prompt = parser.parse_args().prompt.strip()
+    if not prompt:
+        parser.error("provide a non-empty prompt")
+    key = os.environ.get("FAL_KEY", "")
+    if not key.strip():
+        parser.error("set the FAL_KEY environment variable before running this command")
+    if key != key.strip() or key.endswith("\\"):
+        parser.error("paste FAL_KEY again without surrounding whitespace or a trailing backslash")
+
+    try:
+        output_path = generate_image(prompt)
+    except RuntimeError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    print(output_path)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
