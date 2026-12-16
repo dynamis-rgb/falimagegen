@@ -13,11 +13,14 @@ from fal_client.client import FalClientError, FalClientHTTPError
 
 DEFAULT_MODEL = "fal-ai/flux/schnell"
 IMAGE_SIZE = 1024
-FLUX_SIZE_ARGUMENTS = {"image_size": {"width": IMAGE_SIZE, "height": IMAGE_SIZE}}
-MODEL_SIZE_ARGUMENTS = {
-    DEFAULT_MODEL: FLUX_SIZE_ARGUMENTS,
-    "fal-ai/flux/dev": FLUX_SIZE_ARGUMENTS,
-    "google/nano-banana-3": {"aspect_ratio": "1:1", "resolution": "1K"},
+SQUARE_SIZE = {"width": IMAGE_SIZE, "height": IMAGE_SIZE}
+FLUX_ARGUMENTS = {"image_size": SQUARE_SIZE, "num_images": 1}
+MODEL_ARGUMENTS = {
+    DEFAULT_MODEL: FLUX_ARGUMENTS,
+    "fal-ai/flux/dev": FLUX_ARGUMENTS,
+    "fal-ai/flux-2": FLUX_ARGUMENTS,
+    "google/nano-banana-3": {"aspect_ratio": "1:1", "resolution": "1K", "num_images": 1},
+    "microsoft/mai-image-2.7/text-to-image": {"image_size": SQUARE_SIZE},
 }
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -38,9 +41,8 @@ def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
             model,
             arguments={
                 "prompt": prompt,
-                "num_images": 1,
                 "output_format": "png",
-                **MODEL_SIZE_ARGUMENTS[model],
+                **MODEL_ARGUMENTS[model],
             },
             client_timeout=120,
         )
@@ -93,7 +95,7 @@ def main() -> int:
     parser.add_argument("prompt", nargs="?", help="Text describing the image to generate")
     parser.add_argument("--prompt", dest="named_prompt", help="Text describing the image to generate")
     parser.add_argument(
-        "--model", choices=MODEL_SIZE_ARGUMENTS, default=DEFAULT_MODEL,
+        "--model", choices=MODEL_ARGUMENTS, default=DEFAULT_MODEL,
         help=f"fal.ai model endpoint (default: {DEFAULT_MODEL})",
     )
     args = parser.parse_args()

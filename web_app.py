@@ -4,13 +4,15 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from generate import DEFAULT_MODEL, MODEL_SIZE_ARGUMENTS, OUTPUT_DIR, credential_error, generate_image
+from generate import DEFAULT_MODEL, MODEL_ARGUMENTS, OUTPUT_DIR, credential_error, generate_image
 
 
 MODEL_NAMES = {
     "fal-ai/flux/schnell": "FLUX.1 schnell",
     "fal-ai/flux/dev": "FLUX.1 dev",
+    "fal-ai/flux-2": "FLUX.2 dev",
     "google/nano-banana-3": "Nano Banana 3",
+    "microsoft/mai-image-2.7/text-to-image": "MAI-Image-2.7",
 }
 HOST = "127.0.0.1"
 PORT = 8000
@@ -34,7 +36,7 @@ class ImageApp(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
             options = []
-            for model in MODEL_SIZE_ARGUMENTS:
+            for model in MODEL_ARGUMENTS:
                 selected = " selected" if model == DEFAULT_MODEL else ""
                 label = MODEL_NAMES.get(model, model)
                 options.append(f'<option value="{escape(model)}"{selected}>{escape(label)}</option>')
@@ -82,7 +84,7 @@ class ImageApp(BaseHTTPRequestHandler):
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8000:
             self.send_json(400, {"error": "Enter a prompt within 8,000 characters."})
             return
-        if not isinstance(model, str) or model not in MODEL_SIZE_ARGUMENTS:
+        if not isinstance(model, str) or model not in MODEL_ARGUMENTS:
             self.send_json(400, {"error": "Select a supported model."})
             return
         if error := credential_error():

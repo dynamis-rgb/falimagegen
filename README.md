@@ -43,7 +43,15 @@ Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and 
 
 ## fal.ai model reference
 
-Use the full fal endpoint ID after `--model`. The CLI accepts **FLUX.1 schnell**, **FLUX.1 dev**, and **Nano Banana 3**. The other IDs below are reference values for future CLI support. Each endpoint has its own input schema.
+Use the full fal endpoint ID after `--model`. The CLI and browser picker support these models. The catalog below also includes endpoint IDs for future integrations.
+
+| Model | CLI option |
+| --- | --- |
+| FLUX.1 schnell (default) | `--model fal-ai/flux/schnell` |
+| FLUX.1 dev | `--model fal-ai/flux/dev` |
+| FLUX.2 dev | `--model fal-ai/flux-2` |
+| Nano Banana 3 | `--model google/nano-banana-3` |
+| MAI-Image-2.7 | `--model microsoft/mai-image-2.7/text-to-image` |
 
 ### Potentially free in the fal dashboard
 
