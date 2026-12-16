@@ -31,6 +31,16 @@ The command defaults to [FLUX.1 schnell](https://fal.ai/models/fal-ai/flux/schne
 
 The command requests a 1024 × 1024 PNG, checks its dimensions before saving, and prints the absolute path in `outputs/`. Each invocation submits one generation to your fal.ai account.
 
+## Browser interface
+
+With `FAL_KEY` set in the current PowerShell session, start the local server.
+
+```powershell
+.\.venv\Scripts\python.exe web_app.py
+```
+
+Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and click **Generate image**. The page previews one result at a time and offers a PNG download. Each successful generation is also saved in `outputs/`. Stop the server with Ctrl+C.
+
 ## fal.ai model reference
 
 Use the full fal endpoint ID after `--model`. The CLI accepts **FLUX.1 schnell**, **FLUX.1 dev**, and **Nano Banana 3**. The other IDs below are reference values for future CLI support. Each endpoint has its own input schema.

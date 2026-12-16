@@ -23,6 +23,15 @@ OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
+def credential_error() -> str | None:
+    key = os.environ.get("FAL_KEY", "")
+    if not key.strip():
+        return "set the FAL_KEY environment variable before running this command"
+    if key != key.strip() or key.endswith("\\"):
+        return "paste FAL_KEY again without surrounding whitespace or a trailing backslash"
+    return None
+
+
 def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
     try:
         result = fal_client.subscribe(
@@ -93,11 +102,8 @@ def main() -> int:
     prompt = (args.named_prompt or args.prompt or "").strip()
     if not prompt:
         parser.error("provide a non-empty prompt")
-    key = os.environ.get("FAL_KEY", "")
-    if not key.strip():
-        parser.error("set the FAL_KEY environment variable before running this command")
-    if key != key.strip() or key.endswith("\\"):
-        parser.error("paste FAL_KEY again without surrounding whitespace or a trailing backslash")
+    if error := credential_error():
+        parser.error(error)
 
     try:
         output_path = generate_image(prompt, args.model)

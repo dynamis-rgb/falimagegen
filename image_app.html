@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image Studio</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; color: #282521; background: #f6f3ed; font: 1rem/1.5 "Segoe UI", sans-serif; }
+    main { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 40px 0; }
+    header { padding-bottom: 20px; margin-bottom: 28px; border-bottom: 1px solid #ded8cc; }
+    h1 { font: 2.65rem/1.15 Georgia, serif; margin: 0; }
+    h2 { font-weight: 650; font-size: 1.125rem; margin: 0; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: start; gap: 24px; }
+    form, .preview { padding: 24px; border: 1px solid #ded8cc; border-radius: 16px; background: #fffdfa; }
+    label { display: block; margin: 18px 0 7px; font-weight: 600; }
+    textarea, select { display: block; width: 100%; color: inherit; font: inherit; background: #fff; border: 1px solid #b9b2a5; border-radius: 8px; padding: 11px; }
+    textarea { min-height: 150px; resize: vertical; }
+    button, a { font: inherit; font-weight: 600; }
+    button { width: 100%; color: #fff; background: #963e2b; border: 0; border-radius: 8px; padding: 12px; margin-top: 24px; cursor: pointer; }
+    button:hover { background: #793021; }
+    button:disabled { opacity: .7; cursor: progress; }
+    :focus-visible { outline: 3px solid #963e2b; outline-offset: 3px; }
+    .preview-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .format, .message { color: #625b52; font-size: .9rem; }
+    .canvas { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid #dfd9cf; border-radius: 10px; overflow: hidden; background: #eeeae2; }
+    .canvas p { padding: 16px; text-align: center; }
+    img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .message { margin: 12px 0 0; }
+    .message:empty { margin: 0; }
+    .message.error { color: #842d24; }
+    a { display: inline-block; margin-top: 14px; color: #873623; }
+    @media (max-width: 700px) {
+      main { padding-top: 24px; }
+      .workspace { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Image Studio</h1></header>
+    <div class="workspace">
+      <form id="generate">
+        <h2>New image</h2>
+        <label for="prompt">Prompt</label>
+        <textarea id="prompt" name="prompt" placeholder="Describe the image you want to create…" maxlength="8000" required></textarea>
+        <label for="model">Model</label>
+        <select id="model" name="model">
+          <!-- MODEL_OPTIONS -->
+        </select>
+        <button type="submit">Generate image</button>
+        <p id="message" class="message" role="status"></p>
+      </form>
+      <section class="preview" aria-labelledby="preview-title">
+        <div class="preview-heading">
+          <h2 id="preview-title">Preview</h2>
+          <span class="format">1024 × 1024 PNG</span>
+        </div>
+        <div class="canvas">
+          <p id="empty" class="format">Your generated image will appear here.</p>
+          <img id="preview" alt="Generated image" hidden>
+        </div>
+        <a id="download" hidden>Download PNG</a>
+      </section>
+    </div>
+  </main>
+  <script>
+    const form = document.querySelector("#generate");
+    const button = form.querySelector("button");
+    const message = document.querySelector("#message");
+    const preview = document.querySelector("#preview");
+    const empty = document.querySelector("#empty");
+    const download = document.querySelector("#download");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (button.disabled) return;
+
+      const request = Object.fromEntries(new FormData(form));
+      button.disabled = true;
+      button.textContent = "Generating…";
+      message.classList.remove("error");
+      message.textContent = "Waiting for fal.ai to finish.";
+      try {
+        const response = await fetch("/generate", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(request),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        const nextImage = new Image();
+        nextImage.src = result.preview;
+        await nextImage.decode();
+        preview.src = result.preview;
+        preview.hidden = false;
+        empty.hidden = true;
+        download.href = result.download;
+        download.hidden = false;
+        message.textContent = "Image ready.";
+      } catch (error) {
+        message.classList.add("error");
+        message.textContent = error.message || "Image generation failed.";
+      } finally {
+        button.textContent = "Generate image";
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

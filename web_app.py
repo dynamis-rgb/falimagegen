@@ -1,0 +1,105 @@
+import json
+import re
+from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from generate import DEFAULT_MODEL, MODEL_SIZE_ARGUMENTS, OUTPUT_DIR, credential_error, generate_image
+
+
+MODEL_NAMES = {
+    "fal-ai/flux/schnell": "FLUX.1 schnell",
+    "fal-ai/flux/dev": "FLUX.1 dev",
+    "google/nano-banana-3": "Nano Banana 3",
+}
+HOST = "127.0.0.1"
+PORT = 8000
+
+
+class ImageApp(BaseHTTPRequestHandler):
+    def send_content(self, status, content_type, body, *, filename=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_json(self, status, data):
+        self.send_content(status, "application/json", json.dumps(data).encode())
+
+    def do_GET(self):
+        if self.path == "/":
+            options = []
+            for model in MODEL_SIZE_ARGUMENTS:
+                selected = " selected" if model == DEFAULT_MODEL else ""
+                label = MODEL_NAMES.get(model, model)
+                options.append(f'<option value="{escape(model)}"{selected}>{escape(label)}</option>')
+            template = Path(__file__).with_name("image_app.html").read_text(encoding="utf-8")
+            html = template.replace("<!-- MODEL_OPTIONS -->", "\n".join(options))
+            self.send_content(200, "text/html; charset=utf-8", html.encode())
+            return
+
+        match = re.fullmatch(r"/(images|download)/([0-9a-f-]{36}\.png)", self.path)
+        if match:
+            route, name = match.groups()
+            try:
+                image = (OUTPUT_DIR / name).read_bytes()
+            except OSError:
+                self.send_error(404)
+            else:
+                self.send_content(200, "image/png", image, filename=name if route == "download" else None)
+            return
+        self.send_error(404)
+
+    def do_POST(self):
+        if self.path != "/generate":
+            self.send_error(404)
+            return
+        host = f"{HOST}:{self.server.server_port}"
+        if self.headers.get("Host") != host or self.headers.get("Origin", f"http://{host}") != f"http://{host}":
+            self.send_json(403, {"error": "Open the app at its local address."})
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_json(415, {"error": "Send a JSON request."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 65536:
+                raise ValueError("Invalid request length")
+            data = json.loads(self.rfile.read(length))
+        except (ValueError, RecursionError):
+            self.send_json(400, {"error": "Enter a prompt within 8,000 characters."})
+            return
+        if not isinstance(data, dict):
+            self.send_json(400, {"error": "Send a JSON object."})
+            return
+        prompt = data.get("prompt")
+        model = data.get("model")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8000:
+            self.send_json(400, {"error": "Enter a prompt within 8,000 characters."})
+            return
+        if not isinstance(model, str) or model not in MODEL_SIZE_ARGUMENTS:
+            self.send_json(400, {"error": "Select a supported model."})
+            return
+        if error := credential_error():
+            self.send_json(503, {"error": f"Please {error}, then restart the app."})
+            return
+        try:
+            name = generate_image(prompt.strip(), model).name
+        except RuntimeError as error:
+            self.send_json(502, {"error": str(error)})
+            return
+        self.send_json(200, {"preview": f"/images/{name}", "download": f"/download/{name}"})
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer((HOST, PORT), ImageApp) as server:
+        print(f"Open http://{HOST}:{PORT} in your browser.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
