@@ -52,6 +52,12 @@ Use the full fal endpoint ID after `--model`. The CLI and browser picker support
 | FLUX.2 dev | `--model fal-ai/flux-2` |
 | Nano Banana 3 | `--model google/nano-banana-3` |
 | MAI-Image-2.7 | `--model microsoft/mai-image-2.7/text-to-image` |
+| Seedream 5.5 | `--model bytedance/seedream/v5.5/text-to-image` |
+| Seedream 4.0 | `--model fal-ai/bytedance/seedream/v4/text-to-image` |
+| Seedream 5.0 Lite | `--model bytedance/seedream/v5/lite/text-to-image` |
+| Seedream 4.5 | `--model fal-ai/bytedance/seedream/v4.5/text-to-image` |
+
+Seedream 5.0 Lite and 4.5 generate at 2048 × 2048. The app resizes those results to 1024 × 1024 PNGs before saving.
 
 ### Potentially free in the fal dashboard
 

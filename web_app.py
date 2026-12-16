@@ -13,6 +13,10 @@ MODEL_NAMES = {
     "fal-ai/flux-2": "FLUX.2 dev",
     "google/nano-banana-3": "Nano Banana 3",
     "microsoft/mai-image-2.7/text-to-image": "MAI-Image-2.7",
+    "bytedance/seedream/v5.5/text-to-image": "Seedream 5.5",
+    "fal-ai/bytedance/seedream/v4/text-to-image": "Seedream 4.0",
+    "bytedance/seedream/v5/lite/text-to-image": "Seedream 5.0 Lite",
+    "fal-ai/bytedance/seedream/v4.5/text-to-image": "Seedream 4.5",
 }
 HOST = "127.0.0.1"
 PORT = 8000
