@@ -1,9 +1,11 @@
 import argparse
 import os
+import re
 import sys
 from io import BytesIO
 from pathlib import Path
 from struct import unpack
+from time import monotonic, sleep
 from urllib.request import urlopen
 from uuid import uuid4
 
@@ -14,12 +16,15 @@ from PIL import Image
 
 
 DEFAULT_MODEL = "fal-ai/flux/schnell"
+REPLICATE_MODEL = "black-forest-labs/flux-schnell"
+DEFAULT_MODELS = {"fal": DEFAULT_MODEL, "replicate": REPLICATE_MODEL}
 IMAGE_SIZE = 1024
 SQUARE_SIZE = {"width": IMAGE_SIZE, "height": IMAGE_SIZE}
 SQUARE_PNG = {"image_size": SQUARE_SIZE, "num_images": 1, "output_format": "png"}
 SEEDREAM_4 = "fal-ai/bytedance/seedream/v4/text-to-image"
 SEEDREAM_45 = "fal-ai/bytedance/seedream/v4.5/text-to-image"
 SEEDREAM_LITE = "bytedance/seedream/v5/lite/text-to-image"
+SEEDREAM_55 = "bytedance/seedream/v5.5/text-to-image"
 LARGE_SQUARE = {"width": 2048, "height": 2048}
 MODEL_ARGUMENTS = {
     DEFAULT_MODEL: SQUARE_PNG,
@@ -27,17 +32,24 @@ MODEL_ARGUMENTS = {
     "fal-ai/flux-2": SQUARE_PNG,
     "google/nano-banana-3": {"aspect_ratio": "1:1", "resolution": "1K", "num_images": 1, "output_format": "png"},
     "microsoft/mai-image-2.7/text-to-image": {"image_size": SQUARE_SIZE, "output_format": "png"},
-    "bytedance/seedream/v5.5/text-to-image": SQUARE_PNG,
+    SEEDREAM_55: SQUARE_PNG,
     SEEDREAM_4: {"image_size": SQUARE_SIZE, "num_images": 1, "max_images": 1},
     SEEDREAM_LITE: {"image_size": LARGE_SQUARE, "num_images": 1, "output_format": "png"},
     SEEDREAM_45: {"image_size": LARGE_SQUARE, "num_images": 1, "max_images": 1},
 }
+PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": (REPLICATE_MODEL,)}
 NORMALIZED_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE}
+SEEDREAM_MODELS = NORMALIZED_MODELS | {SEEDREAM_55}
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
-def credential_error() -> str | None:
+def credential_error(provider: str = "fal") -> str | None:
+    if provider == "replicate":
+        token = os.environ.get("REPLICATE_API_TOKEN", "")
+        if not token or any(character.isspace() for character in token):
+            return "set a valid REPLICATE_API_TOKEN environment variable before running this command"
+        return None
     key = os.environ.get("FAL_KEY", "")
     if not key.strip():
         return "set the FAL_KEY environment variable before running this command"
@@ -64,14 +76,53 @@ def normalize_seedream_image(image: bytes, model: str) -> bytes:
         raise RuntimeError(f"Could not decode the image from {model}.") from error
 
 
-def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
+def replicate_image_url(prompt: str, model: str) -> str:
+    headers = {"Authorization": f"Bearer {os.environ['REPLICATE_API_TOKEN']}"}
+    deadline = monotonic() + 120
+    try:
+        with httpx.Client(base_url="https://api.replicate.com/v1", headers=headers, timeout=10) as client:
+            response = client.post(
+                f"/models/{model}/predictions",
+                headers={"Prefer": "wait=5", "Cancel-After": "120s"},
+                json={"input": {
+                    "prompt": prompt, "aspect_ratio": "1:1", "megapixels": "1",
+                    "output_format": "png", "num_outputs": 1,
+                }},
+            )
+            prediction = response.raise_for_status().json()
+            while prediction["status"] in ("starting", "processing"):
+                if monotonic() >= deadline:
+                    raise RuntimeError("Replicate generation timed out.")
+                prediction_id = prediction["id"]
+                if not isinstance(prediction_id, str) or not re.fullmatch(r"[A-Za-z0-9]+", prediction_id):
+                    raise ValueError("Invalid prediction ID")
+                sleep(1)
+                prediction = client.get(f"/predictions/{prediction_id}").raise_for_status().json()
+            if prediction["status"] != "succeeded":
+                raise RuntimeError("Replicate did not complete the prediction. Check its status in Replicate.")
+            output = prediction["output"]
+            if not isinstance(output, list) or not output or not isinstance(output[0], str):
+                raise ValueError("Invalid image output")
+            return output[0]
+    except httpx.HTTPStatusError as error:
+        status = error.response.status_code
+        if status in (401, 403):
+            raise RuntimeError(f"Replicate denied the request (HTTP {status}). Check REPLICATE_API_TOKEN and model access.") from error
+        raise RuntimeError(f"Replicate generation failed (HTTP {status}).") from error
+    except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError) as error:
+        raise RuntimeError(f"Replicate generation failed ({type(error).__name__}).") from error
+
+
+def fal_image_url(prompt: str, model: str, disable_safety_checker: bool) -> str:
+    arguments = {"prompt": prompt, **MODEL_ARGUMENTS[model]}
+    if disable_safety_checker:
+        if model not in SEEDREAM_MODELS:
+            raise ValueError("The safety checker option is available for Seedream models.")
+        arguments["enable_safety_checker"] = False
     try:
         result = fal_client.subscribe(
             model,
-            arguments={
-                "prompt": prompt,
-                **MODEL_ARGUMENTS[model],
-            },
+            arguments=arguments,
             client_timeout=120,
         )
     except FalClientHTTPError as error:
@@ -86,9 +137,19 @@ def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
         raise RuntimeError(f"fal.ai generation failed ({type(error).__name__}).") from error
 
     try:
-        image_url = result["images"][0]["url"]
+        return result["images"][0]["url"]
     except (KeyError, IndexError, TypeError) as error:
         raise RuntimeError("fal.ai returned no image URL.") from error
+
+
+def generate_image(
+    prompt: str, model: str = DEFAULT_MODEL, *, provider: str = "fal",
+    disable_safety_checker: bool = False,
+) -> Path:
+    if provider == "replicate":
+        image_url = replicate_image_url(prompt, model)
+    else:
+        image_url = fal_image_url(prompt, model, disable_safety_checker)
 
     try:
         if not isinstance(image_url, str) or not image_url.startswith("https://"):
@@ -121,24 +182,25 @@ def generate_image(prompt: str, model: str = DEFAULT_MODEL) -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate one 1024x1024 PNG using fal.ai.")
+    parser = argparse.ArgumentParser(description="Generate one 1024x1024 PNG using fal.ai or Replicate.")
     parser.add_argument("prompt", nargs="?", help="Text describing the image to generate")
     parser.add_argument("--prompt", dest="named_prompt", help="Text describing the image to generate")
-    parser.add_argument(
-        "--model", choices=MODEL_ARGUMENTS, default=DEFAULT_MODEL,
-        help=f"fal.ai model endpoint (default: {DEFAULT_MODEL})",
-    )
+    parser.add_argument("--provider", choices=PROVIDER_MODELS, default="fal", help="Image provider (default: fal)")
+    parser.add_argument("--model", choices=(*MODEL_ARGUMENTS, REPLICATE_MODEL), help="Model endpoint for the selected provider")
     args = parser.parse_args()
     if args.prompt is not None and args.named_prompt is not None:
         parser.error("provide the prompt either positionally or with --prompt")
     prompt = (args.named_prompt or args.prompt or "").strip()
     if not prompt:
         parser.error("provide a non-empty prompt")
-    if error := credential_error():
+    model = args.model if args.model is not None else DEFAULT_MODELS[args.provider]
+    if model not in PROVIDER_MODELS[args.provider]:
+        parser.error(f"select a model supported by {args.provider}")
+    if error := credential_error(args.provider):
         parser.error(error)
 
     try:
-        output_path = generate_image(prompt, args.model)
+        output_path = generate_image(prompt, model, provider=args.provider)
     except RuntimeError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1

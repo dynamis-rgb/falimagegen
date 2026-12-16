@@ -41,9 +41,29 @@ With `FAL_KEY` set in the current PowerShell session, start the local server.
 
 Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and click **Generate image**. The page previews one result at a time and offers a PNG download. Each successful generation is also saved in `outputs/`. Stop the server with Ctrl+C.
 
+Select a Seedream model to see **Disable safety checker**. The box starts unchecked. When checked, the app sends `enable_safety_checker: false`. fal requires account authorization to honor that setting. [Seedream API docs](https://fal.ai/models/bytedance/seedream/v5.5/text-to-image/api)
+
+## Replicate
+
+Create an [API token](https://replicate.com/account/api-tokens) and set it in the PowerShell session where you run the app.
+
+```powershell
+$replicateToken = Read-Host "Replicate API token" -AsSecureString
+$env:REPLICATE_API_TOKEN = [System.Net.NetworkCredential]::new('', $replicateToken).Password
+Remove-Variable replicateToken
+```
+
+In Image Studio, select **Replicate** in the **Provider** dropdown. Replicate uses FLUX.1 schnell. To use it from the CLI, run the following command.
+
+```powershell
+.\.venv\Scripts\python.exe generate.py --provider replicate --model black-forest-labs/flux-schnell --prompt "A lakeside cabin at dawn"
+```
+
+The CLI defaults to fal.ai. Both providers save 1024 × 1024 PNGs to `outputs/`. See the [Replicate Python guide](https://replicate.com/docs/get-started/python) for token setup.
+
 ## fal.ai model reference
 
-Use the full fal endpoint ID after `--model`. The CLI and browser picker support these models. The catalog below also includes endpoint IDs for future integrations.
+Select fal.ai to use these models. Pass the full endpoint ID after `--model` in the CLI. The catalog below also includes endpoint IDs for future integrations.
 
 | Model | CLI option |
 | --- | --- |

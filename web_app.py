@@ -4,10 +4,14 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from generate import DEFAULT_MODEL, MODEL_ARGUMENTS, OUTPUT_DIR, credential_error, generate_image
+from generate import (
+    DEFAULT_MODELS, OUTPUT_DIR, PROVIDER_MODELS, REPLICATE_MODEL, SEEDREAM_MODELS,
+    credential_error, generate_image,
+)
 
 
 MODEL_NAMES = {
+    REPLICATE_MODEL: "FLUX.1 schnell",
     "fal-ai/flux/schnell": "FLUX.1 schnell",
     "fal-ai/flux/dev": "FLUX.1 dev",
     "fal-ai/flux-2": "FLUX.2 dev",
@@ -40,10 +44,15 @@ class ImageApp(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
             options = []
-            for model in MODEL_ARGUMENTS:
-                selected = " selected" if model == DEFAULT_MODEL else ""
-                label = MODEL_NAMES.get(model, model)
-                options.append(f'<option value="{escape(model)}"{selected}>{escape(label)}</option>')
+            for provider, models in PROVIDER_MODELS.items():
+                for model in models:
+                    selected = " selected" if model == DEFAULT_MODELS["fal"] else ""
+                    seedream = " data-seedream" if model in SEEDREAM_MODELS else ""
+                    label = MODEL_NAMES.get(model, model)
+                    options.append(
+                        f'<option value="{escape(model)}" data-provider="{provider}"'
+                        f'{selected}{seedream}>{escape(label)}</option>'
+                    )
             template = Path(__file__).with_name("image_app.html").read_text(encoding="utf-8")
             html = template.replace("<!-- MODEL_OPTIONS -->", "\n".join(options))
             self.send_content(200, "text/html; charset=utf-8", html.encode())
@@ -85,17 +94,30 @@ class ImageApp(BaseHTTPRequestHandler):
             return
         prompt = data.get("prompt")
         model = data.get("model")
+        provider = data.get("provider", "fal")
+        disable_safety_checker = data.get("disable_safety_checker", False)
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8000:
             self.send_json(400, {"error": "Enter a prompt within 8,000 characters."})
             return
-        if not isinstance(model, str) or model not in MODEL_ARGUMENTS:
-            self.send_json(400, {"error": "Select a supported model."})
+        if not isinstance(provider, str) or provider not in PROVIDER_MODELS:
+            self.send_json(400, {"error": "Select a supported provider."})
             return
-        if error := credential_error():
+        if not isinstance(model, str) or model not in PROVIDER_MODELS[provider]:
+            self.send_json(400, {"error": "Select a model supported by the chosen provider."})
+            return
+        if not isinstance(disable_safety_checker, bool):
+            self.send_json(400, {"error": "The safety checker option must be a boolean."})
+            return
+        if disable_safety_checker and model not in SEEDREAM_MODELS:
+            self.send_json(400, {"error": "The safety checker option is available for Seedream models."})
+            return
+        if error := credential_error(provider):
             self.send_json(503, {"error": f"Please {error}, then restart the app."})
             return
         try:
-            name = generate_image(prompt.strip(), model).name
+            name = generate_image(
+                prompt.strip(), model, provider=provider, disable_safety_checker=disable_safety_checker
+            ).name
         except RuntimeError as error:
             self.send_json(502, {"error": str(error)})
             return

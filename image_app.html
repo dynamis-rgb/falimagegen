@@ -17,6 +17,8 @@
     label { display: block; margin: 18px 0 7px; font-weight: 600; }
     textarea, select { display: block; width: 100%; color: inherit; font: inherit; background: #fff; border: 1px solid #b9b2a5; border-radius: 8px; padding: 11px; }
     textarea { min-height: 150px; resize: vertical; }
+    .checkbox { display: flex; align-items: center; gap: 8px; }
+    .checkbox input { accent-color: #963e2b; }
     button, a { font: inherit; font-weight: 600; }
     button { width: 100%; color: #fff; background: #963e2b; border: 0; border-radius: 8px; padding: 12px; margin-top: 24px; cursor: pointer; }
     button:hover { background: #793021; }
@@ -45,10 +47,19 @@
         <h2>New image</h2>
         <label for="prompt">Prompt</label>
         <textarea id="prompt" name="prompt" placeholder="Describe the image you want to create…" maxlength="8000" required></textarea>
+        <label for="provider">Provider</label>
+        <select id="provider" name="provider">
+          <option value="fal">fal.ai</option>
+          <option value="replicate">Replicate</option>
+        </select>
         <label for="model">Model</label>
         <select id="model" name="model">
           <!-- MODEL_OPTIONS -->
         </select>
+        <label for="disable-safety" class="checkbox" id="safety-option" hidden>
+          <input type="checkbox" id="disable-safety">
+          Disable safety checker
+        </label>
         <button type="submit">Generate image</button>
         <p id="message" class="message" role="status"></p>
       </form>
@@ -72,16 +83,37 @@
     const preview = document.querySelector("#preview");
     const empty = document.querySelector("#empty");
     const download = document.querySelector("#download");
+    const provider = document.querySelector("#provider");
+    const model = document.querySelector("#model");
+    const modelOptions = Array.from(model.options);
+    const safetyOption = document.querySelector("#safety-option");
+    const disableSafety = document.querySelector("#disable-safety");
+
+    function updateSafetyOption() {
+      const available = model.selectedOptions[0].hasAttribute("data-seedream");
+      safetyOption.hidden = !available;
+      disableSafety.disabled = !available;
+      if (!available) disableSafety.checked = false;
+    }
+
+    model.addEventListener("change", updateSafetyOption);
+    function updateModels() {
+      model.replaceChildren(...modelOptions.filter((option) => option.dataset.provider === provider.value));
+      updateSafetyOption();
+    }
+    provider.addEventListener("change", updateModels);
+    updateModels();
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (button.disabled) return;
 
       const request = Object.fromEntries(new FormData(form));
+      request.disable_safety_checker = !disableSafety.disabled && disableSafety.checked;
       button.disabled = true;
       button.textContent = "Generating…";
       message.classList.remove("error");
-      message.textContent = "Waiting for fal.ai to finish.";
+      message.textContent = `Waiting for ${provider.selectedOptions[0].textContent} to finish.`;
       try {
         const response = await fetch("/generate", {
           method: "POST",
