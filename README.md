@@ -1,4 +1,4 @@
-# fal.ai image generation CLI
+# Image generation CLI and browser app
 
 Run this PowerShell setup from the project directory with Python installed.
 
@@ -7,13 +7,31 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Set your [fal.ai API key](https://fal.ai/dashboard/keys) for the current PowerShell session. The prompt masks the pasted value.
+## PowerShell API credentials
+
+Set both variables to switch between providers in the same session. If you only use one provider, run its block. PowerShell masks the pasted values. Set the variables in the same window where you run the CLI or start the browser server. Repeat the setup when you open a new PowerShell session.
+
+### fal.ai
+
+Create or copy a key from the [fal.ai keys dashboard](https://fal.ai/dashboard/keys).
 
 ```powershell
 $falKey = Read-Host "fal.ai API key" -AsSecureString
 $env:FAL_KEY = [System.Net.NetworkCredential]::new('', $falKey).Password
 Remove-Variable falKey
 ```
+
+### Replicate
+
+Create or copy a token from the [Replicate API tokens page](https://replicate.com/account/api-tokens).
+
+```powershell
+$replicateToken = Read-Host "Replicate API token" -AsSecureString
+$env:REPLICATE_API_TOKEN = [System.Net.NetworkCredential]::new('', $replicateToken).Password
+Remove-Variable replicateToken
+```
+
+## CLI
 
 Generate an image.
 
@@ -29,11 +47,11 @@ The command defaults to [FLUX.1 schnell](https://fal.ai/models/fal-ai/flux/schne
 .\.venv\Scripts\python.exe generate.py --model google/nano-banana-3 --prompt "A lakeside cabin at dawn"
 ```
 
-The command requests a 1024 × 1024 PNG, checks its dimensions before saving, and prints the absolute path in `outputs/`. Each invocation submits one generation to your fal.ai account.
+The command saves a 1024 × 1024 PNG and prints its absolute path in `outputs/`. Each invocation submits one generation to the selected provider.
 
 ## Browser interface
 
-With `FAL_KEY` set in the current PowerShell session, start the local server.
+After setting the credentials for the providers you want to use, start the local server in the same PowerShell window.
 
 ```powershell
 .\.venv\Scripts\python.exe web_app.py
@@ -44,14 +62,6 @@ Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and 
 Select a Seedream model to see **Disable safety checker**. The box starts unchecked. When checked, the app sends `enable_safety_checker: false`. fal requires account authorization to honor that setting. [Seedream API docs](https://fal.ai/models/bytedance/seedream/v5.5/text-to-image/api)
 
 ## Replicate
-
-Create an [API token](https://replicate.com/account/api-tokens) and set it in the PowerShell session where you run the app.
-
-```powershell
-$replicateToken = Read-Host "Replicate API token" -AsSecureString
-$env:REPLICATE_API_TOKEN = [System.Net.NetworkCredential]::new('', $replicateToken).Password
-Remove-Variable replicateToken
-```
 
 In Image Studio, select **Replicate** in the **Provider** dropdown. Replicate uses FLUX.1 schnell. To use it from the CLI, run the following command.
 
