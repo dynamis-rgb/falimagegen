@@ -19,6 +19,7 @@ DEFAULT_MODEL = "fal-ai/flux/schnell"
 REPLICATE_MODEL = "black-forest-labs/flux-schnell"
 REPLICATE_SEEDREAM_45 = "bytedance/seedream-4.5"
 REPLICATE_SEEDREAM_5_PRO = "bytedance/seedream-5-pro"
+REPLICATE_KLING_V4_IMAGE = "kwaivgi/kling-v4-image"
 DEFAULT_MODELS = {"fal": DEFAULT_MODEL, "replicate": REPLICATE_MODEL}
 IMAGE_SIZE = 1024
 MAX_PROMPT_LENGTH = 4000
@@ -49,12 +50,16 @@ REPLICATE_ARGUMENTS = {
         "sequential_image_generation": "disabled",
     },
     REPLICATE_SEEDREAM_5_PRO: {"size": "1K", "aspect_ratio": "1:1", "output_format": "png"},
+    REPLICATE_KLING_V4_IMAGE: {
+        "resolution": "2k", "aspect_ratio": "1:1", "result_type": "single", "num_images": 1,
+    },
 }
 PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": tuple(REPLICATE_ARGUMENTS)}
 SEEDREAM_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, SEEDREAM_55}
 SAFETY_CHECKER_MODELS = SEEDREAM_MODELS | {REPLICATE_SEEDREAM_45}
 NORMALIZED_MODELS = {
     SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, REPLICATE_SEEDREAM_45, REPLICATE_SEEDREAM_5_PRO,
+    REPLICATE_KLING_V4_IMAGE,
 }
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -74,7 +79,7 @@ def credential_error(provider: str = "fal") -> str | None:
     return None
 
 
-def normalize_seedream_image(image: bytes, model: str) -> bytes:
+def normalize_square_image(image: bytes, model: str) -> bytes:
     try:
         with Image.open(BytesIO(image), formats=("PNG", "JPEG", "WEBP")) as source:
             width, height = source.size
@@ -178,7 +183,7 @@ def generate_image(
         raise RuntimeError(f"Image download failed ({type(error).__name__}).") from error
 
     if model in NORMALIZED_MODELS:
-        image = normalize_seedream_image(image, model)
+        image = normalize_square_image(image, model)
     if len(image) < 33 or not image.startswith(PNG_SIGNATURE + b"\x00\x00\x00\x0dIHDR"):
         raise RuntimeError("The server returned an invalid PNG header.")
     width, height = unpack(">II", image[16:24])
