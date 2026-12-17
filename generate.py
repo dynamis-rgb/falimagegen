@@ -1,7 +1,10 @@
 import argparse
+import json
 import os
 import re
 import sys
+from contextlib import suppress
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from struct import unpack
@@ -212,12 +215,27 @@ def generate_image(
 
     output_path = OUTPUT_DIR / f"{uuid4()}.png"
     temporary_path = output_path.with_suffix(".tmp")
+    metadata_path = output_path.with_suffix(".json")
+    metadata = {
+        "prompt": prompt,
+        "provider": provider,
+        "model": model,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "disable_safety_checker": disable_safety_checker,
+        "safety_tolerance": (
+            (2 if safety_tolerance is None else safety_tolerance)
+            if model == REPLICATE_FLUX_31_IMAGE else None
+        ),
+    }
     try:
         OUTPUT_DIR.mkdir(exist_ok=True)
         temporary_path.write_bytes(image)
+        metadata_path.write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
         temporary_path.replace(output_path)
     except OSError as error:
-        temporary_path.unlink(missing_ok=True)
+        for path in (metadata_path, temporary_path):
+            with suppress(OSError):
+                path.unlink(missing_ok=True)
         raise RuntimeError(f"Could not save the image to {OUTPUT_DIR}.") from error
     return output_path
 

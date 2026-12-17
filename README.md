@@ -59,6 +59,8 @@ After setting the credentials for the providers you want to use, start the local
 
 Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and click **Generate image**. The page previews one result at a time and offers a PNG download. Each successful generation is also saved in `outputs/`. Stop the server with Ctrl+C.
 
+**Generation history** shows saved images from newest to oldest. New browser and CLI generations store the prompt, provider, model, and safety settings in a JSON file beside the PNG in `outputs/`. From the browser, open an image, copy its prompt, or reuse its settings. Earlier PNGs appear with their saved date and an unavailable prompt.
+
 **Disable safety checker** is available for Seedream models on fal.ai and Seedream 4.5 on Replicate. It starts unchecked and uses the provider default. When checked, fal.ai receives `enable_safety_checker: false` and Replicate receives `disable_safety_checker: true`. fal requires account authorization to honor that setting. [fal Seedream API](https://fal.ai/models/bytedance/seedream/v5.5/text-to-image/api) · [Replicate Seedream 4.5 schema](https://replicate.com/bytedance/seedream-4.5/api/schema)
 
 ## Replicate

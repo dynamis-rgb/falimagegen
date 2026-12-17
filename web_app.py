@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import datetime, timezone
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -32,6 +33,37 @@ MODEL_NAMES = {
 }
 HOST = "127.0.0.1"
 PORT = 8000
+IMAGE_FILENAME = r"[0-9a-f-]{36}\.png"
+
+
+def history_entries():
+    entries = []
+    for path in OUTPUT_DIR.glob("*.png"):
+        if not re.fullmatch(IMAGE_FILENAME, path.name):
+            continue
+        try:
+            modified = path.stat().st_mtime
+        except OSError:
+            continue
+        try:
+            metadata = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            metadata = None
+        if not isinstance(metadata, dict) or not isinstance(metadata.get("prompt"), str):
+            metadata = {}
+        model = metadata.get("model")
+        entries.append({
+            "preview": f"/images/{path.name}",
+            "download": f"/download/{path.name}",
+            "created_at": metadata.get("created_at") or datetime.fromtimestamp(modified, timezone.utc).isoformat(),
+            "prompt": metadata.get("prompt"),
+            "provider": metadata.get("provider"),
+            "model": model,
+            "model_name": MODEL_NAMES.get(model, model) if isinstance(model, str) else None,
+            "disable_safety_checker": metadata.get("disable_safety_checker", False),
+            "safety_tolerance": metadata.get("safety_tolerance"),
+        })
+    return sorted(entries, key=lambda entry: str(entry["created_at"]), reverse=True)
 
 
 class ImageApp(BaseHTTPRequestHandler):
@@ -50,6 +82,9 @@ class ImageApp(BaseHTTPRequestHandler):
         self.send_content(status, "application/json", json.dumps(data).encode())
 
     def do_GET(self):
+        if self.headers.get("Host") != f"{HOST}:{self.server.server_port}":
+            self.send_error(403)
+            return
         if self.path == "/":
             options = []
             for provider, models in PROVIDER_MODELS.items():
@@ -73,7 +108,11 @@ class ImageApp(BaseHTTPRequestHandler):
             self.send_content(200, "text/html; charset=utf-8", html.encode())
             return
 
-        match = re.fullmatch(r"/(images|download)/([0-9a-f-]{36}\.png)", self.path)
+        if self.path == "/history":
+            self.send_json(200, {"entries": history_entries()})
+            return
+
+        match = re.fullmatch(rf"/(images|download)/({IMAGE_FILENAME})", self.path)
         if match:
             route, name = match.groups()
             try:

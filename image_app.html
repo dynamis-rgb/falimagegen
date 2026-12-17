@@ -33,6 +33,14 @@
     .message:empty { margin: 0; }
     .message.error { color: #842d24; }
     a { display: inline-block; margin-top: 14px; color: #873623; }
+    .history { margin-top: 28px; }
+    .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+    .history-card { min-width: 0; padding: 12px; border: 1px solid #ded8cc; border-radius: 12px; background: #fffdfa; }
+    .history-card img { aspect-ratio: 1; height: auto; border-radius: 6px; background: #eeeae2; }
+    .history-card p { margin: 10px 0 0; overflow-wrap: anywhere; }
+    .history-prompt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .history-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .history-actions button { width: auto; margin: 0; padding: 6px 8px; font-size: .85rem; }
     @media (max-width: 700px) {
       main { padding-top: 24px; }
       .workspace { grid-template-columns: 1fr; }
@@ -82,6 +90,13 @@
         <a id="download" hidden>Download PNG</a>
       </section>
     </div>
+    <section class="history" aria-labelledby="history-title">
+      <div class="preview-heading">
+        <h2 id="history-title">Generation history</h2>
+      </div>
+      <p id="history-status" class="message" role="status"></p>
+      <div id="history-grid" class="history-grid"></div>
+    </section>
   </main>
   <script>
     const form = document.querySelector("#generate");
@@ -100,6 +115,8 @@
     const promptField = document.querySelector("#prompt");
     const promptCount = document.querySelector("#prompt-count");
     const promptLimit = Number(promptField.dataset.maxLength);
+    const historyGrid = document.querySelector("#history-grid");
+    const historyStatus = document.querySelector("#history-status");
 
     function updatePromptCount() {
       const count = Array.from(promptField.value).length;
@@ -129,6 +146,97 @@
     provider.addEventListener("change", updateModels);
     updateModels();
 
+    async function showPreview(entry) {
+      const nextImage = new Image();
+      nextImage.src = entry.preview;
+      await nextImage.decode();
+      preview.src = entry.preview;
+      preview.hidden = false;
+      empty.hidden = true;
+      download.href = entry.download;
+      download.hidden = false;
+    }
+
+    function historyAction(label, action) {
+      const control = document.createElement("button");
+      control.type = "button";
+      control.textContent = label;
+      control.addEventListener("click", async () => {
+        try {
+          await action();
+        } catch {
+          historyStatus.textContent = `${label} failed.`;
+        }
+      });
+      return control;
+    }
+
+    function historyCard(entry) {
+      const card = document.createElement("article");
+      card.className = "history-card";
+      const thumbnail = document.createElement("img");
+      thumbnail.src = entry.preview;
+      thumbnail.alt = "Generated image";
+      thumbnail.loading = "lazy";
+
+      const details = document.createElement("p");
+      details.className = "format";
+      const providerName = {fal: "fal.ai", replicate: "Replicate"}[entry.provider];
+      details.textContent = [
+        providerName, entry.model_name, new Date(entry.created_at).toLocaleString(),
+      ].filter(Boolean).join(" · ");
+
+      const prompt = document.createElement("p");
+      prompt.className = "history-prompt";
+      prompt.textContent = entry.prompt ?? "Prompt unavailable";
+
+      const actions = document.createElement("div");
+      actions.className = "history-actions";
+      actions.append(historyAction("Open image", async () => {
+        await showPreview(entry);
+        document.querySelector(".preview").scrollIntoView({block: "start"});
+      }));
+      if (entry.prompt != null) {
+        actions.append(historyAction("Copy prompt", async () => {
+          await navigator.clipboard.writeText(entry.prompt);
+          historyStatus.textContent = "Prompt copied.";
+        }));
+        if (modelOptions.some((option) =>
+          option.value === entry.model && option.dataset.provider === entry.provider
+        )) {
+          actions.append(historyAction("Reuse settings", () => {
+            provider.value = entry.provider;
+            updateModels();
+            model.value = entry.model;
+            updateSafetyOption();
+            disableSafety.checked = !disableSafety.disabled && entry.disable_safety_checker === true;
+            if (!safetyTolerance.disabled) safetyTolerance.value = entry.safety_tolerance ?? 4;
+            promptField.value = entry.prompt;
+            updatePromptCount();
+            promptField.focus();
+          }));
+        }
+      }
+      card.append(thumbnail, details, prompt, actions);
+      return card;
+    }
+
+    let historyRequest = 0;
+    async function loadHistory() {
+      const request = ++historyRequest;
+      try {
+        const response = await fetch("/history");
+        if (!response.ok) throw new Error("History request failed");
+        const {entries} = await response.json();
+        if (request !== historyRequest) return;
+        historyGrid.replaceChildren(...entries.map(historyCard));
+        historyStatus.textContent = entries.length ? "" : "No saved images yet.";
+      } catch {
+        if (request === historyRequest) historyStatus.textContent = "Could not load generation history.";
+      }
+    }
+    loadHistory();
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (button.disabled) return;
@@ -150,14 +258,8 @@
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
-        const nextImage = new Image();
-        nextImage.src = result.preview;
-        await nextImage.decode();
-        preview.src = result.preview;
-        preview.hidden = false;
-        empty.hidden = true;
-        download.href = result.download;
-        download.hidden = false;
+        loadHistory();
+        await showPreview(result);
         message.textContent = "Image ready.";
       } catch (error) {
         message.classList.add("error");
