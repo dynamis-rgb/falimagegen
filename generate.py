@@ -17,6 +17,7 @@ from PIL import Image
 
 DEFAULT_MODEL = "fal-ai/flux/schnell"
 REPLICATE_MODEL = "black-forest-labs/flux-schnell"
+REPLICATE_SEEDREAM_45 = "bytedance/seedream-4.5"
 DEFAULT_MODELS = {"fal": DEFAULT_MODEL, "replicate": REPLICATE_MODEL}
 IMAGE_SIZE = 1024
 SQUARE_SIZE = {"width": IMAGE_SIZE, "height": IMAGE_SIZE}
@@ -37,9 +38,18 @@ MODEL_ARGUMENTS = {
     SEEDREAM_LITE: {"image_size": LARGE_SQUARE, "num_images": 1, "output_format": "png"},
     SEEDREAM_45: {"image_size": LARGE_SQUARE, "num_images": 1, "max_images": 1},
 }
-PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": (REPLICATE_MODEL,)}
-NORMALIZED_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE}
-SEEDREAM_MODELS = NORMALIZED_MODELS | {SEEDREAM_55}
+REPLICATE_ARGUMENTS = {
+    REPLICATE_MODEL: {
+        "aspect_ratio": "1:1", "megapixels": "1", "output_format": "png", "num_outputs": 1,
+    },
+    REPLICATE_SEEDREAM_45: {
+        "size": "custom", **LARGE_SQUARE, "max_images": 1,
+        "sequential_image_generation": "disabled",
+    },
+}
+PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": tuple(REPLICATE_ARGUMENTS)}
+SEEDREAM_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, SEEDREAM_55}
+NORMALIZED_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, REPLICATE_SEEDREAM_45}
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -84,10 +94,7 @@ def replicate_image_url(prompt: str, model: str) -> str:
             response = client.post(
                 f"/models/{model}/predictions",
                 headers={"Prefer": "wait=5", "Cancel-After": "120s"},
-                json={"input": {
-                    "prompt": prompt, "aspect_ratio": "1:1", "megapixels": "1",
-                    "output_format": "png", "num_outputs": 1,
-                }},
+                json={"input": {"prompt": prompt, **REPLICATE_ARGUMENTS[model]}},
             )
             prediction = response.raise_for_status().json()
             while prediction["status"] in ("starting", "processing"):
@@ -186,7 +193,7 @@ def main() -> int:
     parser.add_argument("prompt", nargs="?", help="Text describing the image to generate")
     parser.add_argument("--prompt", dest="named_prompt", help="Text describing the image to generate")
     parser.add_argument("--provider", choices=PROVIDER_MODELS, default="fal", help="Image provider (default: fal)")
-    parser.add_argument("--model", choices=(*MODEL_ARGUMENTS, REPLICATE_MODEL), help="Model endpoint for the selected provider")
+    parser.add_argument("--model", choices=(*MODEL_ARGUMENTS, *REPLICATE_ARGUMENTS), help="Model endpoint for the selected provider")
     args = parser.parse_args()
     if args.prompt is not None and args.named_prompt is not None:
         parser.error("provide the prompt either positionally or with --prompt")

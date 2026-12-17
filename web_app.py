@@ -5,13 +5,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from generate import (
-    DEFAULT_MODELS, OUTPUT_DIR, PROVIDER_MODELS, REPLICATE_MODEL, SEEDREAM_MODELS,
+    DEFAULT_MODELS, OUTPUT_DIR, PROVIDER_MODELS, REPLICATE_MODEL, REPLICATE_SEEDREAM_45, SEEDREAM_MODELS,
     credential_error, generate_image,
 )
 
 
 MODEL_NAMES = {
     REPLICATE_MODEL: "FLUX.1 schnell",
+    REPLICATE_SEEDREAM_45: "Seedream 4.5",
     "fal-ai/flux/schnell": "FLUX.1 schnell",
     "fal-ai/flux/dev": "FLUX.1 dev",
     "fal-ai/flux-2": "FLUX.2 dev",

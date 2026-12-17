@@ -59,17 +59,17 @@ After setting the credentials for the providers you want to use, start the local
 
 Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and click **Generate image**. The page previews one result at a time and offers a PNG download. Each successful generation is also saved in `outputs/`. Stop the server with Ctrl+C.
 
-Select a Seedream model to see **Disable safety checker**. The box starts unchecked. When checked, the app sends `enable_safety_checker: false`. fal requires account authorization to honor that setting. [Seedream API docs](https://fal.ai/models/bytedance/seedream/v5.5/text-to-image/api)
+Select a Seedream model on fal.ai to see **Disable safety checker**. The box starts unchecked. When checked, the app sends `enable_safety_checker: false`. fal requires account authorization to honor that setting. [Seedream API docs](https://fal.ai/models/bytedance/seedream/v5.5/text-to-image/api)
 
 ## Replicate
 
-In Image Studio, select **Replicate** in the **Provider** dropdown. Replicate uses FLUX.1 schnell. To use it from the CLI, run the following command.
+In Image Studio, select **Replicate** in the **Provider** dropdown, then choose **FLUX.1 schnell** (default) or **Seedream 4.5**. To run Seedream 4.5 from the CLI, use the following command.
 
 ```powershell
-.\.venv\Scripts\python.exe generate.py --provider replicate --model black-forest-labs/flux-schnell --prompt "A lakeside cabin at dawn"
+.\.venv\Scripts\python.exe generate.py --provider replicate --model bytedance/seedream-4.5 --prompt "A lakeside cabin at dawn"
 ```
 
-The CLI defaults to fal.ai. Both providers save 1024 × 1024 PNGs to `outputs/`. See the [Replicate Python guide](https://replicate.com/docs/get-started/python) for token setup.
+The CLI defaults to fal.ai. Both providers save 1024 × 1024 PNGs to `outputs/`. For Seedream 4.5, the app requests 2048 × 2048 and downsizes the result locally. [Replicate Seedream 4.5 schema](https://replicate.com/bytedance/seedream-4.5/api/schema)
 
 ## fal.ai model reference
 
