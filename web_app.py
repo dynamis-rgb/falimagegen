@@ -5,7 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from generate import (
-    DEFAULT_MODELS, MAX_PROMPT_LENGTH, OUTPUT_DIR, PROVIDER_MODELS, REPLICATE_MODEL,
+    DEFAULT_MODELS, FLUX_31_SAFETY_TOLERANCES, MAX_PROMPT_LENGTH, OUTPUT_DIR, PROVIDER_MODELS,
+    REPLICATE_FLUX_31_IMAGE, REPLICATE_MODEL,
     REPLICATE_KLING_V4_IMAGE, REPLICATE_SEEDREAM_45, REPLICATE_SEEDREAM_5_PRO,
     REPLICATE_WAN_27_IMAGE, SAFETY_CHECKER_MODELS,
     credential_error, generate_image,
@@ -18,6 +19,7 @@ MODEL_NAMES = {
     REPLICATE_SEEDREAM_5_PRO: "Seedream 5 Pro",
     REPLICATE_KLING_V4_IMAGE: "Kling Image 4.0",
     REPLICATE_WAN_27_IMAGE: "Wan 2.7 Image",
+    REPLICATE_FLUX_31_IMAGE: "FLUX 3.1 Image",
     "fal-ai/flux/schnell": "FLUX.1 schnell",
     "fal-ai/flux/dev": "FLUX.1 dev",
     "fal-ai/flux-2": "FLUX.2 dev",
@@ -54,14 +56,20 @@ class ImageApp(BaseHTTPRequestHandler):
                 for model in models:
                     selected = " selected" if model == DEFAULT_MODELS["fal"] else ""
                     safety_option = " data-safety-option" if model in SAFETY_CHECKER_MODELS else ""
+                    tolerance_option = " data-safety-tolerance" if model == REPLICATE_FLUX_31_IMAGE else ""
                     label = MODEL_NAMES.get(model, model)
                     options.append(
                         f'<option value="{escape(model)}" data-provider="{provider}"'
-                        f'{selected}{safety_option}>{escape(label)}</option>'
+                        f'{selected}{safety_option}{tolerance_option}>{escape(label)}</option>'
                     )
             template = Path(__file__).with_name("image_app.html").read_text(encoding="utf-8")
             html = template.replace("<!-- MODEL_OPTIONS -->", "\n".join(options))
             html = html.replace("{{PROMPT_LIMIT}}", str(MAX_PROMPT_LENGTH))
+            tolerance_options = [
+                f'<option value="{value}"{" selected" if value == 4 else ""}>{value}</option>'
+                for value in FLUX_31_SAFETY_TOLERANCES
+            ]
+            html = html.replace("<!-- TOLERANCE_OPTIONS -->", "\n".join(tolerance_options))
             self.send_content(200, "text/html; charset=utf-8", html.encode())
             return
 
@@ -103,6 +111,7 @@ class ImageApp(BaseHTTPRequestHandler):
         model = data.get("model")
         provider = data.get("provider", "fal")
         disable_safety_checker = data.get("disable_safety_checker", False)
+        safety_tolerance = data.get("safety_tolerance")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_LENGTH:
             self.send_json(400, {"error": f"Enter a prompt within {MAX_PROMPT_LENGTH:,} characters."})
             return
@@ -123,8 +132,12 @@ class ImageApp(BaseHTTPRequestHandler):
             return
         try:
             name = generate_image(
-                prompt.strip(), model, provider=provider, disable_safety_checker=disable_safety_checker
+                prompt.strip(), model, provider=provider, disable_safety_checker=disable_safety_checker,
+                safety_tolerance=safety_tolerance,
             ).name
+        except ValueError as error:
+            self.send_json(400, {"error": str(error)})
+            return
         except RuntimeError as error:
             self.send_json(502, {"error": str(error)})
             return

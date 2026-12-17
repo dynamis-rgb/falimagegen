@@ -21,6 +21,8 @@ REPLICATE_SEEDREAM_45 = "bytedance/seedream-4.5"
 REPLICATE_SEEDREAM_5_PRO = "bytedance/seedream-5-pro"
 REPLICATE_KLING_V4_IMAGE = "kwaivgi/kling-v4-image"
 REPLICATE_WAN_27_IMAGE = "wan-video/wan-2.7-image"
+REPLICATE_FLUX_31_IMAGE = "black-forest-labs/flux-3.1-image"
+FLUX_31_SAFETY_TOLERANCES = (1, 2, 3, 4)
 DEFAULT_MODELS = {"fal": DEFAULT_MODEL, "replicate": REPLICATE_MODEL}
 IMAGE_SIZE = 1024
 MAX_PROMPT_LENGTH = 4000
@@ -57,6 +59,7 @@ REPLICATE_ARGUMENTS = {
     REPLICATE_WAN_27_IMAGE: {
         "size": f"{IMAGE_SIZE}*{IMAGE_SIZE}", "num_outputs": 1, "image_set_mode": False,
     },
+    REPLICATE_FLUX_31_IMAGE: {**SQUARE_SIZE, "output_format": "png"},
 }
 PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": tuple(REPLICATE_ARGUMENTS)}
 SEEDREAM_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, SEEDREAM_55}
@@ -101,11 +104,15 @@ def normalize_square_image(image: bytes, model: str) -> bytes:
         raise RuntimeError(f"Could not decode the image from {model}.") from error
 
 
-def replicate_image_url(prompt: str, model: str, disable_safety_checker: bool) -> str:
+def replicate_image_url(
+    prompt: str, model: str, disable_safety_checker: bool, safety_tolerance: int | None = None
+) -> str:
     headers = {"Authorization": f"Bearer {os.environ['REPLICATE_API_TOKEN']}"}
     inputs = {"prompt": prompt, **REPLICATE_ARGUMENTS[model]}
     if disable_safety_checker:
         inputs["disable_safety_checker"] = True
+    if safety_tolerance is not None:
+        inputs["safety_tolerance"] = safety_tolerance
     deadline = monotonic() + 120
     try:
         with httpx.Client(base_url="https://api.replicate.com/v1", headers=headers, timeout=10) as client:
@@ -126,6 +133,8 @@ def replicate_image_url(prompt: str, model: str, disable_safety_checker: bool) -
             if prediction["status"] != "succeeded":
                 raise RuntimeError("Replicate did not complete the prediction. Check its status in Replicate.")
             output = prediction["output"]
+            if isinstance(output, str):
+                return output
             if not isinstance(output, list) or not output or not isinstance(output[0], str):
                 raise ValueError("Invalid image output")
             return output[0]
@@ -167,14 +176,19 @@ def fal_image_url(prompt: str, model: str, disable_safety_checker: bool) -> str:
 
 def generate_image(
     prompt: str, model: str = DEFAULT_MODEL, *, provider: str = "fal",
-    disable_safety_checker: bool = False,
+    disable_safety_checker: bool = False, safety_tolerance: int | None = None,
 ) -> Path:
     if len(prompt) > MAX_PROMPT_LENGTH:
         raise ValueError(f"Prompts can contain at most {MAX_PROMPT_LENGTH:,} characters.")
     if disable_safety_checker and model not in SAFETY_CHECKER_MODELS:
         raise ValueError("The selected model does not support this safety checker option.")
+    if safety_tolerance is not None and (
+        provider != "replicate" or model != REPLICATE_FLUX_31_IMAGE
+        or type(safety_tolerance) is not int or safety_tolerance not in FLUX_31_SAFETY_TOLERANCES
+    ):
+        raise ValueError("Safety tolerance must be an integer from 1 to 4 for Replicate FLUX 3.1 Image.")
     if provider == "replicate":
-        image_url = replicate_image_url(prompt, model, disable_safety_checker)
+        image_url = replicate_image_url(prompt, model, disable_safety_checker, safety_tolerance)
     else:
         image_url = fal_image_url(prompt, model, disable_safety_checker)
 

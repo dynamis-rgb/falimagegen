@@ -63,13 +63,14 @@ Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and 
 
 ## Replicate
 
-In Image Studio, select **Replicate** in the **Provider** dropdown, then choose **FLUX.1 schnell** (default), **Seedream 4.5**, **Seedream 5 Pro**, **Kling Image 4.0**, or **Wan 2.7 Image**.
+In Image Studio, select **Replicate** in the **Provider** dropdown, then choose **FLUX.1 schnell** (default), **Seedream 4.5**, **Seedream 5 Pro**, **Kling Image 4.0**, **Wan 2.7 Image**, or **FLUX 3.1 Image**.
 
 ```powershell
 .\.venv\Scripts\python.exe generate.py --provider replicate --model bytedance/seedream-4.5 --prompt "A lakeside cabin at dawn"
 .\.venv\Scripts\python.exe generate.py --provider replicate --model bytedance/seedream-5-pro --prompt "A lakeside cabin at dawn"
 .\.venv\Scripts\python.exe generate.py --provider replicate --model kwaivgi/kling-v4-image --prompt "A lakeside cabin at dawn"
 .\.venv\Scripts\python.exe generate.py --provider replicate --model wan-video/wan-2.7-image --prompt "A lakeside cabin at dawn"
+.\.venv\Scripts\python.exe generate.py --provider replicate --model black-forest-labs/flux-3.1-image --prompt "A lakeside cabin at dawn"
 ```
 
 The CLI defaults to fal.ai. Both providers save 1024 × 1024 PNGs to `outputs/`. For Seedream 4.5, the app requests 2048 × 2048 and downsizes the result locally. [Replicate Seedream 4.5 schema](https://replicate.com/bytedance/seedream-4.5/api/schema)
@@ -79,6 +80,8 @@ Seedream 5 Pro uses standard text-to-image mode with a square `1K` request. Larg
 Kling Image 4.0 generates one square `2k` image per request. The app resizes the result to a 1024 × 1024 PNG. [Replicate Kling Image 4.0 docs](https://replicate.com/kwaivgi/kling-v4-image/readme)
 
 Wan 2.7 Image uses a custom `1024*1024` size and generates one PNG per request. [Replicate Wan 2.7 Image docs](https://replicate.com/wan-video/wan-2.7-image/readme)
+
+FLUX 3.1 Image requests an exact 1024 × 1024 PNG. In the browser, its **Safety tolerance** dropdown offers 1 through 4 and defaults to 4. The CLI uses Replicate's default of 2. [Replicate FLUX 3.1 Image schema](https://replicate.com/black-forest-labs/flux-3.1-image/api/schema)
 
 ## fal.ai model reference
 

@@ -61,6 +61,12 @@
           <input type="checkbox" id="disable-safety">
           Disable safety checker
         </label>
+        <div id="tolerance-option" hidden>
+          <label for="safety-tolerance">Safety tolerance</label>
+          <select id="safety-tolerance" disabled>
+            <!-- TOLERANCE_OPTIONS -->
+          </select>
+        </div>
         <button type="submit">Generate image</button>
         <p id="message" class="message" role="status"></p>
       </form>
@@ -89,6 +95,8 @@
     const modelOptions = Array.from(model.options);
     const safetyOption = document.querySelector("#safety-option");
     const disableSafety = document.querySelector("#disable-safety");
+    const toleranceOption = document.querySelector("#tolerance-option");
+    const safetyTolerance = document.querySelector("#safety-tolerance");
     const promptField = document.querySelector("#prompt");
     const promptCount = document.querySelector("#prompt-count");
     const promptLimit = Number(promptField.dataset.maxLength);
@@ -103,10 +111,14 @@
     updatePromptCount();
 
     function updateSafetyOption() {
-      const available = model.selectedOptions[0].hasAttribute("data-safety-option");
+      const selected = model.selectedOptions[0];
+      const available = selected.hasAttribute("data-safety-option");
       safetyOption.hidden = !available;
       disableSafety.disabled = !available;
       if (!available) disableSafety.checked = false;
+      const hasTolerance = selected.hasAttribute("data-safety-tolerance");
+      toleranceOption.hidden = !hasTolerance;
+      safetyTolerance.disabled = !hasTolerance;
     }
 
     model.addEventListener("change", updateSafetyOption);
@@ -125,6 +137,7 @@
 
       const request = Object.fromEntries(new FormData(form));
       request.disable_safety_checker = !disableSafety.disabled && disableSafety.checked;
+      if (!safetyTolerance.disabled) request.safety_tolerance = Number(safetyTolerance.value);
       button.disabled = true;
       button.textContent = "Generating…";
       message.classList.remove("error");
