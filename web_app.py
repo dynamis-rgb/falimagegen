@@ -6,7 +6,7 @@ from pathlib import Path
 
 from generate import (
     DEFAULT_MODELS, MAX_PROMPT_LENGTH, OUTPUT_DIR, PROVIDER_MODELS, REPLICATE_MODEL,
-    REPLICATE_SEEDREAM_45, SAFETY_CHECKER_MODELS,
+    REPLICATE_SEEDREAM_45, REPLICATE_SEEDREAM_5_PRO, SAFETY_CHECKER_MODELS,
     credential_error, generate_image,
 )
 
@@ -14,6 +14,7 @@ from generate import (
 MODEL_NAMES = {
     REPLICATE_MODEL: "FLUX.1 schnell",
     REPLICATE_SEEDREAM_45: "Seedream 4.5",
+    REPLICATE_SEEDREAM_5_PRO: "Seedream 5 Pro",
     "fal-ai/flux/schnell": "FLUX.1 schnell",
     "fal-ai/flux/dev": "FLUX.1 dev",
     "fal-ai/flux-2": "FLUX.2 dev",

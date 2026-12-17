@@ -18,6 +18,7 @@ from PIL import Image
 DEFAULT_MODEL = "fal-ai/flux/schnell"
 REPLICATE_MODEL = "black-forest-labs/flux-schnell"
 REPLICATE_SEEDREAM_45 = "bytedance/seedream-4.5"
+REPLICATE_SEEDREAM_5_PRO = "bytedance/seedream-5-pro"
 DEFAULT_MODELS = {"fal": DEFAULT_MODEL, "replicate": REPLICATE_MODEL}
 IMAGE_SIZE = 1024
 MAX_PROMPT_LENGTH = 4000
@@ -47,11 +48,14 @@ REPLICATE_ARGUMENTS = {
         "size": "custom", **LARGE_SQUARE, "max_images": 1,
         "sequential_image_generation": "disabled",
     },
+    REPLICATE_SEEDREAM_5_PRO: {"size": "1K", "aspect_ratio": "1:1", "output_format": "png"},
 }
 PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": tuple(REPLICATE_ARGUMENTS)}
 SEEDREAM_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, SEEDREAM_55}
 SAFETY_CHECKER_MODELS = SEEDREAM_MODELS | {REPLICATE_SEEDREAM_45}
-NORMALIZED_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, REPLICATE_SEEDREAM_45}
+NORMALIZED_MODELS = {
+    SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, REPLICATE_SEEDREAM_45, REPLICATE_SEEDREAM_5_PRO,
+}
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 

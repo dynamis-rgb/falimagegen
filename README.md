@@ -63,13 +63,16 @@ Open [Image Studio](http://127.0.0.1:8000), enter a prompt, select a model, and 
 
 ## Replicate
 
-In Image Studio, select **Replicate** in the **Provider** dropdown, then choose **FLUX.1 schnell** (default) or **Seedream 4.5**. To run Seedream 4.5 from the CLI, use the following command.
+In Image Studio, select **Replicate** in the **Provider** dropdown, then choose **FLUX.1 schnell** (default), **Seedream 4.5**, or **Seedream 5 Pro**.
 
 ```powershell
 .\.venv\Scripts\python.exe generate.py --provider replicate --model bytedance/seedream-4.5 --prompt "A lakeside cabin at dawn"
+.\.venv\Scripts\python.exe generate.py --provider replicate --model bytedance/seedream-5-pro --prompt "A lakeside cabin at dawn"
 ```
 
 The CLI defaults to fal.ai. Both providers save 1024 × 1024 PNGs to `outputs/`. For Seedream 4.5, the app requests 2048 × 2048 and downsizes the result locally. [Replicate Seedream 4.5 schema](https://replicate.com/bytedance/seedream-4.5/api/schema)
+
+Seedream 5 Pro uses standard text-to-image mode with a square `1K` request. Larger square results are resized locally. The app uses Replicate's default moderation for this model. [Replicate Seedream 5 Pro schema](https://replicate.com/bytedance/seedream-5-pro/api/schema)
 
 ## fal.ai model reference
 
