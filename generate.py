@@ -20,6 +20,7 @@ REPLICATE_MODEL = "black-forest-labs/flux-schnell"
 REPLICATE_SEEDREAM_45 = "bytedance/seedream-4.5"
 DEFAULT_MODELS = {"fal": DEFAULT_MODEL, "replicate": REPLICATE_MODEL}
 IMAGE_SIZE = 1024
+MAX_PROMPT_LENGTH = 4000
 SQUARE_SIZE = {"width": IMAGE_SIZE, "height": IMAGE_SIZE}
 SQUARE_PNG = {"image_size": SQUARE_SIZE, "num_images": 1, "output_format": "png"}
 SEEDREAM_4 = "fal-ai/bytedance/seedream/v4/text-to-image"
@@ -49,6 +50,7 @@ REPLICATE_ARGUMENTS = {
 }
 PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": tuple(REPLICATE_ARGUMENTS)}
 SEEDREAM_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, SEEDREAM_55}
+SAFETY_CHECKER_MODELS = SEEDREAM_MODELS | {REPLICATE_SEEDREAM_45}
 NORMALIZED_MODELS = {SEEDREAM_4, SEEDREAM_45, SEEDREAM_LITE, REPLICATE_SEEDREAM_45}
 OUTPUT_DIR = Path(__file__).resolve().parent / "outputs"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -86,15 +88,18 @@ def normalize_seedream_image(image: bytes, model: str) -> bytes:
         raise RuntimeError(f"Could not decode the image from {model}.") from error
 
 
-def replicate_image_url(prompt: str, model: str) -> str:
+def replicate_image_url(prompt: str, model: str, disable_safety_checker: bool) -> str:
     headers = {"Authorization": f"Bearer {os.environ['REPLICATE_API_TOKEN']}"}
+    inputs = {"prompt": prompt, **REPLICATE_ARGUMENTS[model]}
+    if disable_safety_checker:
+        inputs["disable_safety_checker"] = True
     deadline = monotonic() + 120
     try:
         with httpx.Client(base_url="https://api.replicate.com/v1", headers=headers, timeout=10) as client:
             response = client.post(
                 f"/models/{model}/predictions",
                 headers={"Prefer": "wait=5", "Cancel-After": "120s"},
-                json={"input": {"prompt": prompt, **REPLICATE_ARGUMENTS[model]}},
+                json={"input": inputs},
             )
             prediction = response.raise_for_status().json()
             while prediction["status"] in ("starting", "processing"):
@@ -123,8 +128,6 @@ def replicate_image_url(prompt: str, model: str) -> str:
 def fal_image_url(prompt: str, model: str, disable_safety_checker: bool) -> str:
     arguments = {"prompt": prompt, **MODEL_ARGUMENTS[model]}
     if disable_safety_checker:
-        if model not in SEEDREAM_MODELS:
-            raise ValueError("The safety checker option is available for Seedream models.")
         arguments["enable_safety_checker"] = False
     try:
         result = fal_client.subscribe(
@@ -153,8 +156,12 @@ def generate_image(
     prompt: str, model: str = DEFAULT_MODEL, *, provider: str = "fal",
     disable_safety_checker: bool = False,
 ) -> Path:
+    if len(prompt) > MAX_PROMPT_LENGTH:
+        raise ValueError(f"Prompts can contain at most {MAX_PROMPT_LENGTH:,} characters.")
+    if disable_safety_checker and model not in SAFETY_CHECKER_MODELS:
+        raise ValueError("The selected model does not support this safety checker option.")
     if provider == "replicate":
-        image_url = replicate_image_url(prompt, model)
+        image_url = replicate_image_url(prompt, model, disable_safety_checker)
     else:
         image_url = fal_image_url(prompt, model, disable_safety_checker)
 
@@ -197,9 +204,11 @@ def main() -> int:
     args = parser.parse_args()
     if args.prompt is not None and args.named_prompt is not None:
         parser.error("provide the prompt either positionally or with --prompt")
-    prompt = (args.named_prompt or args.prompt or "").strip()
-    if not prompt:
+    prompt = args.named_prompt or args.prompt or ""
+    if not prompt.strip():
         parser.error("provide a non-empty prompt")
+    if len(prompt) > MAX_PROMPT_LENGTH:
+        parser.error(f"prompts can contain at most {MAX_PROMPT_LENGTH:,} characters")
     model = args.model if args.model is not None else DEFAULT_MODELS[args.provider]
     if model not in PROVIDER_MODELS[args.provider]:
         parser.error(f"select a model supported by {args.provider}")
@@ -207,7 +216,7 @@ def main() -> int:
         parser.error(error)
 
     try:
-        output_path = generate_image(prompt, model, provider=args.provider)
+        output_path = generate_image(prompt.strip(), model, provider=args.provider)
     except RuntimeError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1

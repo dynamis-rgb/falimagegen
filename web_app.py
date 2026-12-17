@@ -5,7 +5,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from generate import (
-    DEFAULT_MODELS, OUTPUT_DIR, PROVIDER_MODELS, REPLICATE_MODEL, REPLICATE_SEEDREAM_45, SEEDREAM_MODELS,
+    DEFAULT_MODELS, MAX_PROMPT_LENGTH, OUTPUT_DIR, PROVIDER_MODELS, REPLICATE_MODEL,
+    REPLICATE_SEEDREAM_45, SAFETY_CHECKER_MODELS,
     credential_error, generate_image,
 )
 
@@ -48,14 +49,15 @@ class ImageApp(BaseHTTPRequestHandler):
             for provider, models in PROVIDER_MODELS.items():
                 for model in models:
                     selected = " selected" if model == DEFAULT_MODELS["fal"] else ""
-                    seedream = " data-seedream" if model in SEEDREAM_MODELS else ""
+                    safety_option = " data-safety-option" if model in SAFETY_CHECKER_MODELS else ""
                     label = MODEL_NAMES.get(model, model)
                     options.append(
                         f'<option value="{escape(model)}" data-provider="{provider}"'
-                        f'{selected}{seedream}>{escape(label)}</option>'
+                        f'{selected}{safety_option}>{escape(label)}</option>'
                     )
             template = Path(__file__).with_name("image_app.html").read_text(encoding="utf-8")
             html = template.replace("<!-- MODEL_OPTIONS -->", "\n".join(options))
+            html = html.replace("{{PROMPT_LIMIT}}", str(MAX_PROMPT_LENGTH))
             self.send_content(200, "text/html; charset=utf-8", html.encode())
             return
 
@@ -88,7 +90,7 @@ class ImageApp(BaseHTTPRequestHandler):
                 raise ValueError("Invalid request length")
             data = json.loads(self.rfile.read(length))
         except (ValueError, RecursionError):
-            self.send_json(400, {"error": "Enter a prompt within 8,000 characters."})
+            self.send_json(400, {"error": "Send a valid JSON request."})
             return
         if not isinstance(data, dict):
             self.send_json(400, {"error": "Send a JSON object."})
@@ -97,8 +99,8 @@ class ImageApp(BaseHTTPRequestHandler):
         model = data.get("model")
         provider = data.get("provider", "fal")
         disable_safety_checker = data.get("disable_safety_checker", False)
-        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8000:
-            self.send_json(400, {"error": "Enter a prompt within 8,000 characters."})
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_LENGTH:
+            self.send_json(400, {"error": f"Enter a prompt within {MAX_PROMPT_LENGTH:,} characters."})
             return
         if not isinstance(provider, str) or provider not in PROVIDER_MODELS:
             self.send_json(400, {"error": "Select a supported provider."})
@@ -109,8 +111,8 @@ class ImageApp(BaseHTTPRequestHandler):
         if not isinstance(disable_safety_checker, bool):
             self.send_json(400, {"error": "The safety checker option must be a boolean."})
             return
-        if disable_safety_checker and model not in SEEDREAM_MODELS:
-            self.send_json(400, {"error": "The safety checker option is available for Seedream models."})
+        if disable_safety_checker and model not in SAFETY_CHECKER_MODELS:
+            self.send_json(400, {"error": "The selected model does not support this safety checker option."})
             return
         if error := credential_error(provider):
             self.send_json(503, {"error": f"Please {error}, then restart the app."})

@@ -46,7 +46,8 @@
       <form id="generate">
         <h2>New image</h2>
         <label for="prompt">Prompt</label>
-        <textarea id="prompt" name="prompt" placeholder="Describe the image you want to create…" maxlength="8000" required></textarea>
+        <textarea id="prompt" name="prompt" placeholder="Describe the image you want to create…" data-max-length="{{PROMPT_LIMIT}}" aria-describedby="prompt-count" required></textarea>
+        <div id="prompt-count" class="format"></div>
         <label for="provider">Provider</label>
         <select id="provider" name="provider">
           <option value="fal">fal.ai</option>
@@ -88,9 +89,21 @@
     const modelOptions = Array.from(model.options);
     const safetyOption = document.querySelector("#safety-option");
     const disableSafety = document.querySelector("#disable-safety");
+    const promptField = document.querySelector("#prompt");
+    const promptCount = document.querySelector("#prompt-count");
+    const promptLimit = Number(promptField.dataset.maxLength);
+
+    function updatePromptCount() {
+      const count = Array.from(promptField.value).length;
+      promptCount.textContent = `${count.toLocaleString()} / ${promptLimit.toLocaleString()} characters`;
+      promptField.setCustomValidity(count > promptLimit
+        ? `Enter a prompt within ${promptLimit.toLocaleString()} characters.` : "");
+    }
+    promptField.addEventListener("input", updatePromptCount);
+    updatePromptCount();
 
     function updateSafetyOption() {
-      const available = model.selectedOptions[0].hasAttribute("data-seedream");
+      const available = model.selectedOptions[0].hasAttribute("data-safety-option");
       safetyOption.hidden = !available;
       disableSafety.disabled = !available;
       if (!available) disableSafety.checked = false;
@@ -107,6 +120,8 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (button.disabled) return;
+      updatePromptCount();
+      if (!form.reportValidity()) return;
 
       const request = Object.fromEntries(new FormData(form));
       request.disable_safety_checker = !disableSafety.disabled && disableSafety.checked;
