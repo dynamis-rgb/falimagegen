@@ -20,6 +20,7 @@ REPLICATE_MODEL = "black-forest-labs/flux-schnell"
 REPLICATE_SEEDREAM_45 = "bytedance/seedream-4.5"
 REPLICATE_SEEDREAM_5_PRO = "bytedance/seedream-5-pro"
 REPLICATE_KLING_V4_IMAGE = "kwaivgi/kling-v4-image"
+REPLICATE_WAN_27_IMAGE = "wan-video/wan-2.7-image"
 DEFAULT_MODELS = {"fal": DEFAULT_MODEL, "replicate": REPLICATE_MODEL}
 IMAGE_SIZE = 1024
 MAX_PROMPT_LENGTH = 4000
@@ -52,6 +53,9 @@ REPLICATE_ARGUMENTS = {
     REPLICATE_SEEDREAM_5_PRO: {"size": "1K", "aspect_ratio": "1:1", "output_format": "png"},
     REPLICATE_KLING_V4_IMAGE: {
         "resolution": "2k", "aspect_ratio": "1:1", "result_type": "single", "num_images": 1,
+    },
+    REPLICATE_WAN_27_IMAGE: {
+        "size": f"{IMAGE_SIZE}*{IMAGE_SIZE}", "num_outputs": 1, "image_set_mode": False,
     },
 }
 PROVIDER_MODELS = {"fal": tuple(MODEL_ARGUMENTS), "replicate": tuple(REPLICATE_ARGUMENTS)}
